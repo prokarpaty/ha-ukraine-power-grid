@@ -1,4 +1,5 @@
-import json, re, time
+import json, re, time, logging
+_LOGGER = logging.getLogger(__name__)
 from datetime import datetime, timezone, timedelta
 from html.parser import HTMLParser
 from urllib.request import Request, urlopen
@@ -21,6 +22,10 @@ class ScheduleText(HTMLParser):
             self.parts.append("\n")
 
 def parse_schedule(payload, today):
+    if isinstance(payload, dict):
+        payload = payload.get('hydra:member', payload.get('member'))
+    if not isinstance(payload, list):
+        raise ValueError('Invalid schedule collection')
     items = [item for menu in payload if menu.get("type") == "photo-grafic"
              for item in menu.get("menuItems", []) if item.get("name") == "Today"]
     if len(items) != 1:
@@ -53,7 +58,7 @@ def parse_schedule(payload, today):
         groups[group] = sorted(intervals)
     if set(groups) != SCHEDULE_GROUPS:
         raise ValueError("Incomplete schedule")
-    return {"date":today.isoformat(),"published": " ".join(published.groups()) if published else None,"groups":groups}
+    return {"date":today.isoformat(),"published": datetime.strptime(" ".join(published.groups()), "%H:%M %d.%m.%Y").replace(tzinfo=ZoneInfo("Europe/Kyiv")).isoformat() if published else None,"groups":groups}
 
 def outage_schedule():
     today = datetime.now(ZoneInfo("Europe/Kyiv")).date()
@@ -69,7 +74,8 @@ def outage_schedule():
                 data = parse_schedule(json.loads(raw),today)
                 data["fetched_at"] = datetime.now(timezone.utc).isoformat()
                 _schedule_cache.update(data=data,failed=False)
-            except Exception:
+            except Exception as exc:
+                _LOGGER.warning('Official Lviv schedule unavailable: %s', exc)
                 _schedule_cache["failed"] = True
         data = _schedule_cache["data"]
         if not data or data["date"] != today.isoformat():
