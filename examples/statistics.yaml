@@ -1,0 +1,16 @@
+# Merge under sensor: in configuration.yaml (or use a package).
+sensor:
+  - platform: history_stats
+    name: Ukraine Grid Actual Outage Today
+    entity_id: binary_sensor.inverter_grid
+    state: "off"
+    type: time
+    start: "{{ today_at() }}"
+    end: "{{ now() }}"
+  - platform: history_stats
+    name: Ukraine Grid Scheduled Outage Today
+    entity_id: sensor.ukraine_grid_ua_46_lvivoblenergo_5_2
+    state: scheduled_off
+    type: time
+    start: "{{ today_at() }}"
+    end: "{{ now() }}"
