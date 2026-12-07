@@ -71,29 +71,51 @@ window.customCards.push({type:'ukraine-grid-card',name:'Ukraine Power Grid',desc
 
 class UkraineGridCardEditor extends HTMLElement {
   setConfig(config){this.config={...config};this.render();}
-  set hass(hass){this._hass=hass;if(this.form)this.form.hass=hass;else this.render();}
+  set hass(hass){this._hass=hass;this.render();}
+  async load(){
+    const region=this.config.region||'UA-46', token=this.token=(this.token||0)+1;
+    this.loading=true;
+    try {
+      const r=await this._hass.callWS({type:'ukraine_grid/query',action:'regions'});
+      const o=await this._hass.callWS({type:'ukraine_grid/query',action:'operators',region});
+      if(token!==this.token)return;
+      this.regions=r.regions||[];this.ops=o.operators||[];this.loadedRegion=region;
+    } catch(e){if(token===this.token)this.failed=true;}
+    finally{if(token===this.token){this.loading=false;this.render();}}
+  }
   render(){
     if(!this.config||!this._hass)return;
+    const uk=(this._hass.language||'uk').startsWith('uk'), t=(a,b)=>uk?a:b;
+    const region=this.config.region||'UA-46';
+    if(!this.loading&&!this.failed&&this.loadedRegion!==region)this.load();
     if(!this.form){
-      this.form=document.createElement('ha-form');
-      this.append(this.form);
-      this.form.schema=[
-        {name:'card_id',selector:{text:{}}},
-        {name:'entity',selector:{entity:{domain:'sensor'}}},
-        {name:'layout',selector:{select:{options:[{value:'expanded',label:'Expanded'},{value:'compact',label:'Compact'}]}}},
-        {name:'region',selector:{text:{}}},{name:'operator',selector:{text:{}}},{name:'group',selector:{text:{}}},
-        {name:'grid_entity',selector:{entity:{domain:'binary_sensor'}}},
-        ...['L1','L2','L3','Hz','Power'].map(name=>({name,selector:{entity:{domain:'sensor'}}}))
-      ];
-      this.form.computeLabel=s=>({card_id:'Unique card ID',entity:'Local outage sensor',layout:'Layout',region:'Default region code',operator:'Default provider ID',group:'Default group',grid_entity:'Physical grid sensor',Hz:'Frequency',Power:'Grid power'}[s.name]||s.name);
+      this.form=document.createElement('ha-form');this.append(this.form);
       this.form.addEventListener('value-changed',e=>{
-        const next={...this.config,...e.detail.value};const measurements={...this.config.measurements};
-        for(const k of ['L1','L2','L3','Hz','Power']){if(next[k])measurements[k]=next[k];else delete measurements[k];delete next[k];}
+        const v=e.detail.value,next={...this.config,...v}, measurements={};
+        if(next.region!==this.config.region){delete next.operator;delete next.group;this.failed=false;}
+        else if(next.operator!==this.config.operator)delete next.group;
+        for(const k of ['L1','L2','L3','Hz','Power']){if(v[k])measurements[k]=v[k];delete next[k];}
+        for(const k of ['entity','grid_entity'])if(!v[k])delete next[k];
         next.measurements=measurements;this.config=next;
-        this.dispatchEvent(new CustomEvent('config-changed',{detail:{config:next},bubbles:true,composed:true}));
+        this.dispatchEvent(new CustomEvent('config-changed',{detail:{config:next},bubbles:true,composed:true}));this.render();
       });
     }
-    this.form.hass=this._hass;this.form.data={layout:'expanded',...this.config,...this.config.measurements};
+    const options=(items,value)=>({select:{mode:'dropdown',options:items.length?items:value?[{value,label:value}]:[]}});
+    const ops=this.loadedRegion===region?this.ops||[]:[];
+    const groups=ops.find(o=>o.id===this.config.operator)?.queues||[];
+    const schema=[
+      {name:'card_id',selector:{text:{}}},{name:'entity',selector:{entity:{domain:'sensor'}}},
+      {name:'layout',selector:options([{value:'expanded',label:t('Розгорнутий','Expanded')},{value:'compact',label:t('Компактний','Compact')}])},
+      {name:'region',selector:options((this.regions||[]).map(r=>({value:r.id,label:uk?r.uk:r.en})),region)},
+      {name:'operator',selector:options(ops.map(o=>({value:o.id,label:uk?o.name_uk||o.name:o.name_en||o.name})),this.config.operator)},
+      {name:'group',selector:options(groups.map(g=>({value:g,label:g})),this.config.group)},
+      {name:'grid_entity',selector:{entity:{domain:'binary_sensor'}}},
+      ...['L1','L2','L3','Hz','Power'].map(name=>({name,selector:{entity:{domain:'sensor'}}}))
+    ];
+    this.form.computeLabel=s=>({card_id:t('Ідентифікатор картки','Unique card ID'),entity:t('Датчик графіка','Local outage sensor'),layout:t('Вигляд','Layout'),region:t('Область','Region'),operator:t('Оператор','Provider'),group:t('Черга','Group'),grid_entity:t('Датчик мережі','Physical grid sensor'),Hz:t('Частота','Frequency'),Power:t('Потужність','Grid power')}[s.name]||s.name);
+    this.form.hass=this._hass;
+    const signature=JSON.stringify([schema,this.config,uk]);if(signature===this.signature)return;this.signature=signature;
+    this.form.schema=schema;this.form.data={layout:'expanded',region,...this.config,...this.config.measurements};
   }
 }
 if(!customElements.get('ukraine-grid-card-editor'))customElements.define('ukraine-grid-card-editor',UkraineGridCardEditor);
