@@ -1,7 +1,7 @@
 {
   "domain": "ukraine_grid",
   "name": "Ukraine Power Grid",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "documentation": "https://github.com/prokarpaty/ha-ukraine-power-grid",
   "issue_tracker": "https://github.com/prokarpaty/ha-ukraine-power-grid/issues",
   "codeowners": [
