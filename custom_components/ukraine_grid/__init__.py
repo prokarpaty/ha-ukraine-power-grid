@@ -17,3 +17,32 @@ async def async_unload_entry(hass, entry):
         hass.data["ukraine_grid"].pop(entry.entry_id)
         return True
     return False
+
+from homeassistant.components import websocket_api
+import voluptuous as vol
+
+async def async_setup(hass, config):
+    websocket_api.async_register_command(hass, grid_query)
+    return True
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "ukraine_grid/query",
+    vol.Required("action"): vol.In(["regions", "operators", "schedule"]),
+    vol.Optional("region"): str,
+    vol.Optional("operator"): str,
+    vol.Optional("group"): str,
+})
+@websocket_api.async_response
+async def grid_query(hass, connection, msg):
+    try:
+        action = msg["action"]
+        if action == "regions":
+            result = {"regions": [{"id": r[0], "en": r[1], "uk": r[2]} for r in provider.REGIONS]}
+        elif action == "operators":
+            result = await hass.async_add_executor_job(provider.operators, msg["region"])
+        else:
+            result = await hass.async_add_executor_job(provider.schedule, msg["region"], msg["operator"], msg["group"])
+            result["status"] = provider.status(result)
+        connection.send_result(msg["id"], result)
+    except Exception:
+        connection.send_error(msg["id"], "grid_error", "Schedule request failed")
