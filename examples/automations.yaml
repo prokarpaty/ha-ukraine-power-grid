@@ -1,0 +1,20 @@
+# Merge into automations.yaml; replace notify.notify with your notification action.
+- alias: Ukraine Grid - upcoming scheduled transition
+  id: ukraine_grid_upcoming_transition
+  triggers:
+    - trigger: template
+      value_template: >-
+        {% set e = 'sensor.ukraine_grid_ua_46_lvivoblenergo_5_2' %}
+        {% set ts = as_timestamp(state_attr(e, 'next_at'), 0) %}
+        {{ states(e) in ['scheduled_on','scheduled_off'] and
+           state_attr(e, 'stale') == false and
+           0 < ts - as_timestamp(now()) <= 1800 }}
+  actions:
+    - action: notify.notify
+      data:
+        title: "Електропостачання"
+        message: >-
+          {% set e = 'sensor.ukraine_grid_ua_46_lvivoblenergo_5_2' %}
+          {{ 'Відключення' if state_attr(e,'next_state') == 'off' else 'Відновлення' }}
+          за графіком о {{ as_local(as_datetime(state_attr(e,'next_at'))).strftime('%H:%M') }}
+  mode: single
