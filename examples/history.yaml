@@ -1,0 +1,8 @@
+type: history-graph
+title: Scheduled vs actual grid
+hours_to_show: 48
+entities:
+  - entity: sensor.ukraine_grid_ua_46_lvivoblenergo_5_2
+    name: Scheduled
+  - entity: binary_sensor.inverter_grid
+    name: Actual
