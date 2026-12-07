@@ -14,8 +14,7 @@ function summarize(a,b,start,end){
  return {actual,scheduled,known,actualKnown,scheduledKnown,unexpected,early,count,total:end-start};
 }
 class UkraineGridAnalytics extends HTMLElement{
- constructor(){super();this.days=7;this.lang='uk';}
- setConfig(c){if(!c.entity||!c.grid_entity)throw Error('entity and grid_entity required');this.config=c;this.lang=c.language||'uk';this.key=null;this.load();}
+ setConfig(c){if(!c.entity||!c.grid_entity)throw Error('entity and grid_entity required');this.config=c;this.days=this.days||7;this.lang=c.language||'uk';this.key=null;this.load();}
  set hass(h){this._hass=h;if(this.config&&!this.key)this.load();}
  getCardSize(){return 6;}
  connectedCallback(){this.load();}
