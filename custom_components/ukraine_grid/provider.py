@@ -322,6 +322,23 @@ def group_schedule(region, operator, group):
 
 def schedule(region, operator, group):
     data = group_schedule(region, operator, group)
+    if region == "UA-46" and operator == "lvivoblenergo":
+        from .lviv import outage_schedule
+        official = outage_schedule()
+        if not official.get("stale") and group in official.get("groups", {}):
+            data.update(date=official["date"], groups={group: official["groups"][group]},
+                        published=official.get("published"), stale=False,
+                        source="https://poweron.loe.lviv.ua/", unofficial=False)
+            now = datetime.now(ZoneInfo("Europe/Kyiv"))
+            minute = now.hour * 60 + now.minute
+            transitions = sorted((m, state) for a,b in official["groups"][group] for m,state in ((a,"off"),(b,"on")) if m > minute)
+            data["next_at"] = None
+            data["next_state"] = None
+            if transitions:
+                m,state = transitions[0]
+                data["next_at"] = (now.replace(hour=0,minute=0,second=0,microsecond=0)+timedelta(minutes=m)).isoformat()
+                data["next_state"] = state
+            data["tomorrow_source"] = SOURCE
     data["group"] = group
     data["operator"] = operator
     return data
