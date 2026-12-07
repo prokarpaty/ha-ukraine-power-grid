@@ -1,0 +1,68 @@
+class UkraineGridCard extends HTMLElement {
+  setConfig(config) { this.config=config; this.lang=localStorage.getItem('ukraine-grid-language')||'uk'; this.selected=config.entity; this.render(); }
+  set hass(hass) { this._hass=hass; if(!this.started){this.started=true;this.initialize();} this.render(); }
+  connectedCallback(){this.timer=setInterval(()=>this.render(),1000);this.poll=setInterval(()=>{if(this.choice?.group)this.loadSchedule();},300000);}
+  disconnectedCallback(){clearInterval(this.timer);clearInterval(this.poll);}
+  async query(action, args={}){return this._hass.callWS({type:'ukraine_grid/query',action,...args});}
+  async initialize(){
+    try{
+      const r=await this.query('regions');this.regions=r.regions;
+      const a=this._hass.states[this.config.entity]?.attributes||{};
+      let saved={};try{saved=JSON.parse(localStorage.getItem('ukraine-grid-selection:'+this.config.entity)||'{}');}catch{}
+      const region=this.regions.some(x=>x.id===saved.region)?saved.region:(a.region||'UA-46');
+      await this.loadRegion(region,saved.operator||a.operator,saved.group||a.group);
+    }catch(e){this.error=true;this.render();}
+  }
+  async loadRegion(region,operator,group){
+    const token=this.requestId=(this.requestId||0)+1;
+    this.choice={region};this.ops=[];this.data=null;this.error=false;this.render();
+    try{const r=await this.query('operators',{region});if(token!==this.requestId)return;this.ops=r.operators||[];const op=this.ops.find(x=>x.id===operator)||this.ops[0];if(op)await this.loadOperator(op.id,group);else this.render();}catch(e){if(token===this.requestId){this.error=true;this.render();}}
+  }
+  async loadOperator(operator,group){
+    this.requestId=(this.requestId||0)+1;this.choice={region:this.choice.region,operator};this.data=null;const op=this.ops.find(x=>x.id===operator);const groups=op?.queues||[];this.choice.group=groups.includes(group)?group:groups[0];this.render();if(this.choice.group)await this.loadSchedule();
+  }
+  async loadSchedule(){
+    const choice={...this.choice};if(!choice.group)return;
+    const token=this.requestId=(this.requestId||0)+1;this.error=false;
+    localStorage.setItem('ukraine-grid-selection:'+this.config.entity,JSON.stringify(choice));
+    try{const d=await this.query('schedule',choice);if(token!==this.requestId)return;this.data=d;this.render();}catch(e){if(token===this.requestId){this.data=null;this.error=true;this.render();}}
+  }
+  getCardSize(){return 5;}
+  render(){
+    if(!this.config||!this._hass)return;
+    const h=this._hass, uk=this.lang==='uk', t=(a,b)=>uk?a:b;
+    const entities=Object.keys(h.states).filter(x=>x.startsWith('sensor.ukraine_grid_'));
+    const id=this.selected||entities[0], s=this.choice?{state:this.data?.status||'unknown',attributes:this.data||{}}:h.states[id], a=s?.attributes||{};
+    const el=(tag,txt,parent)=>{const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(parent)parent.append(e);return e;};
+    if(!this.shadowRoot)this.attachShadow({mode:'open'});
+    // Keep controls stable during countdown updates.
+    const signature=JSON.stringify([this.lang,id,s?.state,a,entities,this.regions,this.ops,this.choice,this.error,this.config.grid_entity?h.states[this.config.grid_entity]?.state:null]);
+    const countdown=()=>{const d=Date.parse(a.next_at)-Date.now();return !a.stale&&Number.isFinite(d)&&d>=0? [Math.floor(d/3600000),Math.floor(d/60000)%60,Math.floor(d/1000)%60].map(x=>String(x).padStart(2,'0')).join(':'):'—';};
+    if(signature===this.signature){const c=this.shadowRoot.querySelector('.countdown');if(c)c.textContent=countdown();return;}
+    this.signature=signature;this.shadowRoot.replaceChildren();
+    const style=el('style',`ha-card{padding:20px;color:var(--primary-text-color);font-family:inherit}header,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}h2{font-size:20px;margin:0}button,select{font:inherit;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px;padding:8px;max-width:100%}select{width:100%;margin:14px 0}.panel{border:1px solid var(--divider-color);border-radius:12px;padding:14px;margin:12px 0}.muted{color:var(--secondary-text-color);font-size:12px}.countdown{font-size:28px;font-weight:600;font-variant-numeric:tabular-nums}.track{position:relative;height:24px;border-radius:5px;overflow:hidden;background:#9299a3}.segment{position:absolute;height:100%;background:#d95353}.ticks{display:flex;justify-content:space-between;font-size:11px;margin-top:4px}.day{margin:16px 0}.legend{font-size:12px;margin:10px 0}a{color:var(--primary-color)}`,this.shadowRoot);
+    const card=el('ha-card',null,this.shadowRoot), head=el('header',null,card);el('h2',t('⚡ Електропостачання','⚡ Ukraine Power Grid'),head);
+    const lang=el('button',uk?'ENG':'УКР',head);lang.onclick=()=>{this.lang=uk?'en':'uk';localStorage.setItem('ukraine-grid-language',this.lang);this.render();};
+    const selector=(label,items,value,change)=>{el('div',label,card).className='muted';const select=el('select',null,card);select.setAttribute('aria-label',label);if(!items.length){el('option',t('Немає даних','No data'),select);select.disabled=true;}for(const item of items){const o=el('option',item.label,select);o.value=item.id;o.selected=item.id===value;}select.onchange=()=>change(select.value);};
+    selector(t('Область','Region'),(this.regions||[]).map(r=>({id:r.id,label:uk?r.uk:r.en})),this.choice?.region,v=>this.loadRegion(v));
+    selector(t('Оператор','Provider'),(this.ops||[]).map(o=>({id:o.id,label:uk?o.name_uk||o.name:o.name_en||o.name})),this.choice?.operator,v=>this.loadOperator(v));
+    selector(t('Черга','Group'),(this.ops?.find(o=>o.id===this.choice?.operator)?.queues||[]).map(g=>({id:g,label:g})),this.choice?.group,v=>{this.choice.group=v;this.data=null;this.render();this.loadSchedule();});
+    if(this.error)el('div',t('Помилка завантаження','Unable to load schedule'),card);
+    const panel=el('div',null,card);panel.className='panel';
+    const valid=s&&!a.stale&&a.date===new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Kyiv',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+    const state=valid?s.state:'unknown';
+    const status=el('h2',state==='scheduled_on'?t('Світло є за графіком','Power scheduled ON'):state==='scheduled_off'?t('Відключення за графіком','Scheduled outage'):t('Немає актуальних даних','No current schedule'),panel);
+    status.style.color=state==='scheduled_on'?'#27965b':state==='scheduled_off'?'#d95353':'var(--secondary-text-color)';
+    el('div',t('Наступна зміна','Next transition')+': '+(a.next_at&&!a.stale?new Date(a.next_at).toLocaleString(uk?'uk-UA':'en-GB',{timeZone:'Europe/Kyiv'}):'—'),panel);
+    const c=el('div',countdown(),panel);c.className='countdown';
+    if(this.config.grid_entity&&(!this.choice||['region','operator','group'].every(k=>this.choice[k]===h.states[this.config.entity]?.attributes[k]))){const g=h.states[this.config.grid_entity]?.state;el('div',t('Фактична мережа (локальна)','Measured grid (local)')+': '+(g==='on'?t('Є','ON'):g==='off'?t('Немає','OFF'):t('Невідомо','Unknown')),panel);}
+    const day=(label,slots,date)=>{const wrap=el('div',null,card);wrap.className='day';el('strong',label+(date?' · '+date:''),wrap);const track=el('div',null,wrap);track.className='track';if(valid&&Array.isArray(slots)){track.style.background='#27965b';const sorted=slots.filter(p=>Array.isArray(p)&&p.length===2&&p[0]>=0&&p[1]<=1440&&p[1]>p[0]).sort((a,b)=>a[0]-b[0]);let total=0,end=0;for(const [start,stop] of sorted){const seg=el('div',null,track);seg.className='segment';seg.style.left=start/14.4+'%';seg.style.width=(stop-start)/14.4+'%';total+=Math.max(0,stop-Math.max(start,end));end=Math.max(end,stop);}el('div',t('Відключення: ','Outages: ')+Math.floor(total/60)+'h '+total%60+'m',wrap);}else el('div',t('Немає даних','No data'),wrap);const ticks=el('div',null,wrap);ticks.className='ticks';for(const x of ['00:00','06:00','12:00','18:00','24:00'])el('span',x,ticks);};
+    day(t('Сьогодні','Today'),a.groups?.[a.group],a.date);day(t('Завтра','Tomorrow'),a.tomorrow?.groups?.[a.group],a.tomorrow?.date);
+    const legend=el('div',t('🟢 За графіком є  🔴 Відключення  ⚪ Немає даних','🟢 Scheduled on  🔴 Outage  ⚪ Unknown'),card);legend.className='legend';
+    const foot=el('div',null,card);foot.className='row';el('span',t('Оновлено: ','Updated: ')+(a.published||'—'),foot).className='muted';const refresh=el('button',t('Оновити','Refresh'),foot);refresh.disabled=false;refresh.onclick=async()=>{refresh.disabled=true;try{if(this.choice?.group)await this.loadSchedule();else await this.initialize();}catch(e){refresh.textContent=t('Помилка','Error');}finally{refresh.disabled=false;}};
+    const official=a.unofficial===false;const source=el('a',(official?'Львівобленерго':'SvitloPulse')+' · Europe/Kyiv',card);source.href=official?'https://poweron.loe.lviv.ua/':'https://svitlopulse.andrewboyko.name/en/map';if(official&&a.tomorrow)el('div',t('Завтра: SvitloPulse','Tomorrow: SvitloPulse'),card).className='muted';source.target='_blank';source.rel='noopener noreferrer';
+  }
+}
+customElements.define('ukraine-grid-card',UkraineGridCard);
+window.customCards=window.customCards||[];
+window.customCards.push({type:'ukraine-grid-card',name:'Ukraine Power Grid',description:'Ukrainian outage schedules'});
