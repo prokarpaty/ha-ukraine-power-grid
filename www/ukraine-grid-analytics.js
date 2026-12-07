@@ -14,7 +14,7 @@ function summarize(a,b,start,end){
  return {actual,scheduled,known,actualKnown,scheduledKnown,unexpected,early,count,total:end-start};
 }
 class UkraineGridAnalytics extends HTMLElement{
- constructor(){super();this.attachShadow({mode:'open'});this.days=7;this.lang='uk';}
+ constructor(){super();this.days=7;this.lang='uk';}
  setConfig(c){if(!c.entity||!c.grid_entity)throw Error('entity and grid_entity required');this.config=c;this.lang=c.language||'uk';this.key=null;this.load();}
  set hass(h){this._hass=h;if(this.config&&!this.key)this.load();}
  getCardSize(){return 6;}
@@ -28,7 +28,7 @@ class UkraineGridAnalytics extends HTMLElement{
  this.stats=summarize(a,b,start,end);this.daily=[];for(let x=start;x<end;x+=86400000){const y=Math.min(end,x+86400000),clip=arr=>arr.filter(r=>r[1]>x&&r[0]<y).map(r=>[Math.max(x,r[0]),Math.min(y,r[1]),r[2]]);this.daily.push({date:new Date(x).toLocaleDateString(this.lang==='uk'?'uk-UA':'en-GB',{timeZone:'Europe/Kyiv'}),...summarize(clip(a),clip(b),x,y)});}
  }catch(e){if(token===this.token)this.error=true;}finally{if(token===this.token){this.loading=false;this.render();}}
  }
- render(){const uk=this.lang==='uk',t=(a,b)=>uk?a:b,root=this.shadowRoot;root.replaceChildren();const el=(tag,txt,parent=root)=>{const n=document.createElement(tag);if(txt!=null)n.textContent=txt;parent.append(n);return n;};
+ render(){const uk=this.lang==='uk',t=(a,b)=>uk?a:b,root=this.shadowRoot||this.attachShadow({mode:'open'});root.replaceChildren();const el=(tag,txt,parent=root)=>{const n=document.createElement(tag);if(txt!=null)n.textContent=txt;parent.append(n);return n;};
  el('style','ha-card{padding:16px}header,.controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header strong{flex:1;font-size:19px}button,select{font:inherit;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px;padding:8px} .metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:14px 0}.metric{border:1px solid var(--divider-color);border-radius:10px;padding:10px}.metric strong{display:block;font-size:20px;margin-top:5px}.muted{color:var(--secondary-text-color);font-size:12px}.bar{height:9px;background:var(--divider-color);border-radius:4px;overflow:hidden;margin:4px 0}.bar span{display:block;height:100%}.day{margin:10px 0}');
  const card=el('ha-card'),head=el('header',null,card);el('strong',t('Статистика електропостачання','Grid analytics'),head);el('button',uk?'ENG':'УКР',head).onclick=()=>{this.lang=uk?'en':'uk';this.load();};
  const controls=el('div',null,card);controls.className='controls';const select=el('select',null,controls);for(const d of [1,7,30,365]){const o=el('option',d+' '+t('дн.','days'),select);o.value=d;o.selected=d===this.days;}select.onchange=()=>{this.days=Number(select.value);this.load();};el('button',t('Оновити','Refresh'),controls).onclick=()=>this.load();
