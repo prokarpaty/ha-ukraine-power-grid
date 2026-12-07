@@ -22,6 +22,9 @@ from homeassistant.components import websocket_api
 import voluptuous as vol
 
 async def async_setup(hass, config):
+    from pathlib import Path
+    from homeassistant.components.http import StaticPathConfig
+    await hass.http.async_register_static_paths([StaticPathConfig('/ukraine_grid/card.js', str(Path(__file__).parent / 'www' / 'ukraine-grid-card.js'), False)])
     websocket_api.async_register_command(hass, grid_query)
     return True
 
