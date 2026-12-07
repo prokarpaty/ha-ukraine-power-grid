@@ -26,3 +26,14 @@ class ProviderTests(unittest.TestCase):
         html+="".join(f"<p>Група {g}. 12:00 до 15:30</p>" for g in sorted(lviv.SCHEDULE_GROUPS))
         result=lviv.parse_schedule([{"type":"photo-grafic","menuItems":[{"name":"Today","rawHtml":html}]}],today)
         self.assertEqual(result["groups"]["5.2"],[[720,930]])
+
+    def test_hydra_collection(self):
+        today=datetime.now().date()
+        html="Графік погодинних відключень на "+today.strftime("%d.%m.%Y")
+        html+="".join(f"<p>Група {g}. 12:00 до 15:30</p>" for g in sorted(lviv.SCHEDULE_GROUPS))
+        payload={"hydra:member":[{"type":"photo-grafic","menuItems":[{"name":"Today","rawHtml":html}]}]}
+        self.assertEqual(lviv.parse_schedule(payload,today)["groups"]["5.2"],[[720,930]])
+
+    def test_invalid_collection(self):
+        with self.assertRaises(ValueError):
+            lviv.parse_schedule({"unexpected":[]},datetime.now().date())
